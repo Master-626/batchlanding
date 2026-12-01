@@ -1,0 +1,67 @@
+{
+  "batchlanding": "0.1.0",
+  "python": "3.12.10",
+  "duckdb": "2.0.1",
+  "system": "Windows",
+  "arch": "AMD64",
+  "files": 12,
+  "rows_per_file": 10000,
+  "samples": [
+    {
+      "csv_bytes": 5502108,
+      "totals": {
+        "input": 120000,
+        "accepted": 119988,
+        "rejected": 12
+      },
+      "seconds": {
+        "import_copy": 0.07029630000033649,
+        "inspect": 0.3924926999998206,
+        "approve": 0.3860408999998981,
+        "run": 1.6396591000002445,
+        "verify": 0.030400599999666156,
+        "end_to_end": 2.518889599999966
+      }
+    },
+    {
+      "csv_bytes": 5502108,
+      "totals": {
+        "input": 120000,
+        "accepted": 119988,
+        "rejected": 12
+      },
+      "seconds": {
+        "import_copy": 0.06482989999949496,
+        "inspect": 0.3780246000005718,
+        "approve": 0.4329033999993044,
+        "run": 1.6781105999998545,
+        "verify": 0.031517100000201026,
+        "end_to_end": 2.5853855999994266
+      }
+    },
+    {
+      "csv_bytes": 5502108,
+      "totals": {
+        "input": 120000,
+        "accepted": 119988,
+        "rejected": 12
+      },
+      "seconds": {
+        "import_copy": 0.0657774999999674,
+        "inspect": 0.3722986000002493,
+        "approve": 0.3818182999993951,
+        "run": 1.6740342000002784,
+        "verify": 0.03329850000045553,
+        "end_to_end": 2.5272271000003457
+      }
+    }
+  ],
+  "median_seconds": {
+    "import_copy": 0.0658,
+    "inspect": 0.378,
+    "approve": 0.386,
+    "run": 1.674,
+    "verify": 0.0315,
+    "end_to_end": 2.5272
+  }
+}

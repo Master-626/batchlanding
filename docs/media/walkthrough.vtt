@@ -1,0 +1,38 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:04.369
+Inspect the twelve CSV files in the local inbox. Only synthetic data is shown.
+
+2
+00:00:04.369 --> 00:00:07.784
+Keep the zero-padded identifier as text. Require a whole number for units and an ISO date for observations.
+
+3
+00:00:07.784 --> 00:00:12.537
+Compare each source with the baseline. Reordered columns can bind by name; structural mismatches stop the batch.
+
+4
+00:00:12.537 --> 00:00:16.004
+Run the approved contract. Each source accounts for its input, accepted and rejected records.
+
+5
+00:00:16.004 --> 00:00:20.507
+Recheck delivery integrity, then inspect row locations and reason codes without exposing rejected field values.
+
+6
+00:00:20.507 --> 00:00:25.043
+Replay the same contract on a drop with a renamed header. No partial delivery is published.
+
+7
+00:00:25.043 --> 00:00:31.638
+Restore the required header and correct the two invalid values. The same contract now accepts all 1,200 rows.
+
+8
+00:00:31.638 --> 00:00:36.249
+Compare the first delivery with its corrected replay: two additional rows are accepted and two fewer are rejected.
+
+9
+00:00:36.249 --> 00:00:42.955
+Approve a second version with units stored as text. The saved diff makes that type change visible before the next replay.
+

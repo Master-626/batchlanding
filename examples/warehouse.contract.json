@@ -1,0 +1,9 @@
+{
+  "id_column": "account_id",
+  "columns": [
+    {"name":"account_id","type":"text","nullable":false},
+    {"name":"units","type":"integer","nullable":false},
+    {"name":"observed_on","type":"date_iso","nullable":true},
+    {"name":"note","type":"text","nullable":true}
+  ]
+}

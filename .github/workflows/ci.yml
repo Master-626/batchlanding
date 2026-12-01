@@ -1,0 +1,47 @@
+name: Validate installed product
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  validate:
+    name: ${{ matrix.os }} / Python ${{ matrix.python }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, python: "3.11" }
+          - { os: windows-latest, python: "3.12" }
+          - { os: ubuntu-latest, python: "3.14" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: {python-version: "${{ matrix.python }}"}
+      - name: Install hashed dependencies and build wheel
+        run: |
+          python -m pip install --require-hashes -r requirements.lock -r requirements-build.lock
+          python -m build --wheel --no-isolation
+          python -m pip install --no-deps --no-index --find-links dist batchlanding==0.1.0
+          batchlanding --version
+      - name: Test installed CLI, web and engine
+        run: python -m unittest discover -s tests -v
+      - name: Independent Parquet oracle, blocked delivery, corrected replay
+        run: python examples/verify_handoff.py
+      - name: Exercise the real Chromium workbench
+        if: runner.os == 'Linux' && matrix.python == '3.11'
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --no-save --package-lock=false --ignore-scripts playwright-core@1.63.0
+          npx playwright-core install --with-deps chromium
+          python scripts/browser-fixtures.py "$RUNNER_TEMP/film-workspace"
+          batchlanding -w "$RUNNER_TEMP/film-workspace" serve --port 18765 > "$RUNNER_TEMP/desk.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in {1..30}; do curl -fsS http://127.0.0.1:18765/ >/dev/null && break; sleep 1; done
+          node scripts/browser-check.cjs http://127.0.0.1:18765 "$RUNNER_TEMP/film-evidence"

@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools==80.9.0", "wheel==0.45.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "batchlanding"
+version = "0.1.0"
+description = "An offline review desk for supplier CSV contracts and verifiable Parquet deliveries."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "Batchlanding contributors"}]
+dependencies = ["duckdb==2.0.1"]
+keywords = ["csv", "parquet", "duckdb", "data-quality", "data-contracts"]
+
+[project.urls]
+Repository = "https://github.com/Master-626/batchlanding"
+Issues = "https://github.com/Master-626/batchlanding/issues"
+
+[project.scripts]
+batchlanding = "batchlanding.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+batchlanding = ["static/*"]
