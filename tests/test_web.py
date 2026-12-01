@@ -5,7 +5,9 @@ from pathlib import Path
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 
+from batchlanding.ledger import Ledger
 from batchlanding.web import make_server
 
 
@@ -14,7 +16,10 @@ class TestWeb(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name) / "desk"
-        self.srv = make_server(self.root, port=0)
+        self.start_server(self.root)
+
+    def start_server(self, workspace):
+        self.srv = make_server(workspace, port=0)
         self.addr = f"127.0.0.1:{self.srv.server_port}"
         self.origin = "http://" + self.addr
         t = threading.Thread(target=self.srv.serve_forever, kwargs={"poll_interval": .02}, daemon=True)
@@ -134,6 +139,35 @@ class TestWeb(unittest.TestCase):
         self.assertEqual(state["batches"][0]["id"],bid)
         (self.root/sent["delivery"]/"data.parquet").write_bytes(b"bad")
         self.assertEqual(self.post("download", {"id":bid,"artifact":"data.parquet"})[0],422)
+
+    def test_download_through_aliased_workspace_uses_verified_batch_location(self):
+        # Exercised on every OS, including volumes without 8.3 short names:
+        # two spellings of an existing parent denote the same directory.
+        parent = Path(self.tmp.name) / "Receiving desk with spaces"
+        marker = parent / "existing"
+        marker.mkdir(parents=True)
+        alias = marker / ".." / "new-desk"
+        self.start_server(alias)
+        real = parent / "new-desk"
+        self.assertTrue(alias.samefile(real))
+        src = real / "inbox" / "sample"
+        src.mkdir()
+        (src / "items.csv").write_text("item_id,count\n001,5\n", encoding="utf-8")
+        inspect = self.ok("inspect", {"drop":"sample","dialect":"comma"})
+        ct = self.ok("approve", {"drop":"sample", "spec":inspect["suggestion"],
+                     "dialect":"comma", "fingerprint":inspect["fingerprint"]})
+        run = self.ok("run", {"drop":"sample", "contract":ct["id"]})
+        expected = (real / "deliveries" / run["id"] / "data.parquet").read_bytes()
+        args = {"id":run["id"], "artifact":"data.parquet"}
+        code, _, buf = self.post("download", args)
+        self.assertEqual((code, buf), (200, expected))
+        # The display path in a history record is not an authority to locate files.
+        original = Ledger.batch
+        def with_stale_display(desk, key):
+            return {**original(desk, key), "delivery":"old-display-label"}
+        with patch.object(Ledger, "batch", with_stale_display):
+            code, _, buf = self.post("download", args)
+        self.assertEqual((code, buf), (200, expected))
 
     def test_demo_and_scope(self):
         self.assertEqual(self.ok("demo", {"drop":"demo","variant":"standard"})["drop"],"demo")

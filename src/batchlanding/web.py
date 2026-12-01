@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import secrets
 import shutil
@@ -10,8 +11,8 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
-from pathlib import Path
 
+from .delivery import linked
 from .ledger import Ledger, LedgerError
 
 
@@ -72,8 +73,10 @@ def make_server(workspace, host="127.0.0.1", port=8765):
     """Create a server without starting a thread; port 0 requests a free port."""
     if host not in ("127.0.0.1", "localhost"):
         raise ValueError("Use 127.0.0.1 or localhost. Network access is not supported.")
-    root = Path(workspace).absolute()
-    ledger = Ledger(root)
+    ledger = Ledger(workspace)
+    # Ledger validates and creates the workspace before we canonicalize it.
+    # Windows can return a short name for %TEMP% and a long name for a child.
+    root = ledger.root.resolve(strict=True)
     token = secrets.token_urlsafe(32)
     mutation = threading.Lock()
     static = files("batchlanding").joinpath("static")
@@ -218,13 +221,22 @@ def make_server(workspace, host="127.0.0.1", port=8765):
             if name not in allowed:
                 _bad("Choose a listed delivery artifact.")
             ledger.verify(key)
-            rec = ledger.batch(key)
-            path = (root / rec["delivery"] / name).resolve(strict=True)
-            if not path.is_relative_to(root) or path.name != name or not path.is_file():
+            # verify() validates the canonical batch ID and verifies this fixed
+            # location. Never use the record's display path as a file locator.
+            batch_dir = ledger.deliveries / key
+            candidate = batch_dir / name
+            if any(linked(p) for p in (ledger.root, ledger.deliveries, batch_dir, candidate)):
+                _bad()
+            path = candidate.resolve(strict=True)
+            if (not path.is_file() or not path.parent.samefile(batch_dir)
+                    or not path.parents[1].samefile(ledger.deliveries)
+                    or not path.parents[2].samefile(root)):
                 _bad()
             with path.open("rb") as artifact:
-                size = path.stat().st_size
-                self._headers(200, "application/octet-stream", size, name)
+                opened = os.fstat(artifact.fileno())
+                if not os.path.samestat(opened, candidate.stat(follow_symlinks=False)):
+                    _bad()
+                self._headers(200, "application/octet-stream", opened.st_size, name)
                 shutil.copyfileobj(artifact, self.wfile)
 
         def _handle(self, write):
