@@ -71,8 +71,33 @@ class TestWeb(unittest.TestCase):
             self.assertEqual(self.req("POST", "/api/recover", "{}", {k:v for k,v in base.items() if k!=key})[0],403)
         self.assertEqual(self.req("POST", "/api/recover", "{}", {**base, "Content-Type":"text/plain"})[0],415)
         self.assertEqual(self.req("POST", "/api/recover", "?", base)[0],400)
-        self.assertEqual(self.req("POST", "/api/recover", "x"*270000, base)[0],413)
         self.assertEqual(self.ok("recover", {}), [])
+
+    def test_json_limit_early_response_and_full_upload(self):
+        h = {"Origin": self.origin, "X-Desk-Token": self.token, "Content-Type": "application/json"}
+        limit = 256 * 1024
+        # At the boundary the server parses valid JSON; one byte over it must
+        # reject even valid JSON without dispatching the action.
+        valid = b"{}" + b" " * (limit - 2)
+        self.assertEqual(self.req("POST", "/api/recover", valid, h)[0], 200)
+        for payload in [valid + b" ", b"x" * 270000, b"x" * 270000]:
+            status, _, data = self.req("POST", "/api/recover", payload, h)
+            self.assertEqual(status, 413)
+            self.assertEqual(json.loads(data)["error"]["code"], "payload_too_large")
+        # A client can examine the rejection without sending the body at all:
+        # a declared multi-gigabyte upload must not be read or allocated first.
+        client = http.client.HTTPConnection("127.0.0.1", self.srv.server_port, timeout=3)
+        try:
+            client.putrequest("POST", "/api/recover")
+            for k, v in h.items():
+                client.putheader(k, v)
+            client.putheader("Content-Length", "9000000000")
+            client.endheaders()
+            res = client.getresponse()
+            self.assertEqual(res.status, 413)
+            self.assertEqual(json.loads(res.read())["error"]["code"], "payload_too_large")
+        finally:
+            client.close()
 
     def test_ledger_flow_and_verified_artifacts(self):
         p = self.root / "inbox" / "first"

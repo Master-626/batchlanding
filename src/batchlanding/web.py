@@ -5,7 +5,9 @@ import json
 import re
 import secrets
 import shutil
+import socket
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from pathlib import Path
@@ -16,6 +18,15 @@ from .ledger import Ledger, LedgerError
 class _RequestError(Exception):
     def __init__(self, status, code, message):
         self.status, self.code, self.message = status, code, message
+
+
+_MAX_JSON = 256 * 1024
+
+
+class _TooLarge(_RequestError):
+    def __init__(self, length):
+        super().__init__(413, "payload_too_large", "Contract request exceeds 256 KiB.")
+        self.length = length
 
 
 def _bad(message="Check the request fields and try again."):
@@ -126,8 +137,8 @@ def make_server(workspace, host="127.0.0.1", port=8765):
             if len(lengths) != 1 or not re.fullmatch("[0-9]{1,10}", lengths[0]):
                 _bad()
             length = int(lengths[0])
-            if length > 256 * 1024:
-                raise _RequestError(413, "payload_too_large", "Contract request exceeds 256 KiB.")
+            if length > _MAX_JSON:
+                raise _TooLarge(length)
             try:
                 body = json.loads(self.rfile.read(length).decode("utf-8"))
             except (ValueError, UnicodeError, RecursionError):
@@ -135,6 +146,29 @@ def make_server(workspace, host="127.0.0.1", port=8765):
             if not isinstance(body, dict):
                 _bad()
             return body
+
+        def _reject_large(self, exc):
+            # Closing a Windows socket with unread request bytes can reset it
+            # before the client sees 413. Send the complete reply and FIN first.
+            # Drain only a small bounded surplus; do not parse or retain it.
+            self.close_connection = True
+            try:
+                self._reply(exc.status, {"error": {"code": exc.code, "message": exc.message}})
+                self.wfile.flush()
+                self.connection.shutdown(socket.SHUT_WR)
+                remaining = min(exc.length, 2 * _MAX_JSON)
+                deadline = time.monotonic() + 0.75
+                while remaining:
+                    timeout = deadline - time.monotonic()
+                    if timeout <= 0:
+                        break
+                    self.connection.settimeout(timeout)
+                    chunk = self.rfile.read1(min(16384, remaining))
+                    if not chunk:
+                        break
+                    remaining -= len(chunk)
+            except OSError:
+                pass  # peer left, or the bounded drain timed out
 
         def _state(self):
             # Summaries, not all source/reject records, drive the navigation.
@@ -224,6 +258,8 @@ def make_server(workspace, host="127.0.0.1", port=8765):
                 self._reply(200, result)
             except LedgerError as exc:
                 self._reply(422, {"error": exc.to_dict()})
+            except _TooLarge as exc:
+                self._reject_large(exc)
             except _RequestError as exc:
                 self._reply(exc.status, {"error": {"code": exc.code, "message": exc.message}})
             except (BrokenPipeError, ConnectionResetError, TimeoutError):
