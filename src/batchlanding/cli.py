@@ -46,6 +46,7 @@ def parser():
     s = cmd("batch", "Show one batch and its per-source accounting."); s.add_argument("id")
     s = cmd("rejects", "Page through redacted row-level issues."); s.add_argument("id")
     s.add_argument("--offset", type=int, default=0); s.add_argument("--limit", type=int, default=100)
+    s.add_argument("--source", help="exact source filename; filter before applying offset and limit")
     s = cmd("compare", "Compare two batch outcomes and per-source changes."); s.add_argument("left"); s.add_argument("right")
     s = cmd("verify", "Reopen and reconcile a batch delivery."); s.add_argument("id")
     s = cmd("verify-dir", "Verify a standalone delivery directory against its local, trusted receipt."); s.add_argument("directory", type=Path)
@@ -99,7 +100,7 @@ def main(argv=None):
                    (not a.contract or r["contract_id"] == a.contract) and
                    (not a.status or r["status"] == a.status)]
         elif c == "batch": out = desk.batch(a.id)
-        elif c == "rejects": out = desk.rejects(a.id, limit=a.limit, offset=a.offset)
+        elif c == "rejects": out = desk.rejects(a.id, limit=a.limit, offset=a.offset, source=a.source)
         elif c == "compare": out = desk.compare(a.left, a.right)
         elif c == "verify": out = desk.verify(a.id)
         elif c == "recover": out = desk.recover()
