@@ -65,6 +65,32 @@ class CLITests(unittest.TestCase):
         self.assertEqual(r["totals"],{"input":1,"accepted":0,"rejected":1})
         self.assertNotIn("NO_PRIVATE_VALUE",json.dumps(self.call("rejects",r["id"])))
 
+    def test_reject_source_filter_keeps_json_and_filtered_pagination(self):
+        folder = self.base / "supplier"
+        folder.mkdir()
+        source = "supplier [east].csv"
+        for name, rows in (("a-first.csv", "01,PRIVATE_FIRST\n"),
+                           (source, "02,PRIVATE_SECOND\n03,1\n04,PRIVATE_THIRD\n")):
+            (folder / name).write_text("id,qty\n" + rows, encoding="utf-8")
+        self.call("import", "shipment", folder)
+        review = self.base / "review.json"
+        self.call("inspect", "shipment", "--save", review)
+        spec = json.loads(review.read_text(encoding="utf-8"))["suggestion"]
+        spec["columns"][1]["type"] = "integer"
+        spec_file = self.base / "spec.json"
+        spec_file.write_text(json.dumps(spec), encoding="utf-8")
+        contract = self.call("approve", review, "--spec", spec_file, "--confirm")
+        batch = self.call("run", "shipment", "--contract", contract["id"])
+        key = batch["id"]
+        tickets = self.call("rejects", key)
+        selected = self.call("rejects", key, "--source", source)
+        self.assertEqual(selected, tickets[1:])
+        self.assertEqual([row["record"] for row in selected], [1, 3])
+        self.assertEqual(self.call("rejects", key, "--source", source, "--offset", 1, "--limit", 1),
+                         selected[1:])
+        self.assertEqual(self.call("rejects", key, "--source", "missing.csv"), [])
+        self.assertNotIn("PRIVATE_", json.dumps(selected))
+
 
 if __name__ == "__main__":
     unittest.main()

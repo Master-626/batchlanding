@@ -102,6 +102,35 @@ class ReceiptValidationTests(unittest.TestCase):
         self.restamp("data.parquet", b"PRIVATE non-parquet files are not readable")
         self.assert_safe_failure("invalid_parquet")
 
+    def test_parquet_schema_must_match_the_contract_and_provenance(self):
+        # Artifact digests and row counts alone do not validate the handoff's
+        # schema. Every case below is readable Parquet with one accepted row.
+        columns = [
+            "'one.csv'::VARCHAR AS __batch_source",
+            "2::BIGINT AS __batch_row",
+            "'02'::VARCHAR AS account_id",
+            "4::BIGINT AS units",
+            "NULL::DATE AS observed_on",
+            "'ok'::VARCHAR AS note",
+        ]
+        cases = {
+            "missing contract field": columns[:-1],
+            "missing record locator": columns[:1] + columns[2:],
+            "wrong field type": columns[:3] + ["'4'::VARCHAR AS units"] + columns[4:],
+            "wrong record type": columns[:1] + ["'2'::VARCHAR AS __batch_row"] + columns[2:],
+            "unexpected field": columns + ["'PRIVATE'::VARCHAR AS extra"],
+            "reordered fields": columns[:2] + list(reversed(columns[2:])),
+        }
+        for label, selection in cases.items():
+            with self.subTest(case=label):
+                replacement = self.root / "replacement.parquet"
+                with duckdb.connect() as db:
+                    db.execute("COPY (SELECT " + ", ".join(selection) + ") TO ? (FORMAT PARQUET)",
+                               [str(replacement)])
+                self.restamp("data.parquet", replacement.read_bytes())
+                replacement.unlink()
+                self.assert_safe_failure("invalid_parquet")
+
     def test_missing_artifacts_and_damaged_json_are_safe(self):
         (self.out / "data.parquet").unlink()
         self.assert_safe_failure("missing_artifact")
