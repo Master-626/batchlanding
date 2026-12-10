@@ -41,10 +41,49 @@ batchlanding -w warehouse rejects b000001
 
 **坏值**拒收整条数据记录，其余行可交付；**坏结构**（重复或缺失表头、非法引号、不等宽行等）阻止整批交付。修正原始导出后用新批次名重放，旧失败记录会保留。程序中断后运行 `batchlanding -w warehouse recover`：它复核已经完整发布的交付，或将未发布的运行记为失败，不盲目重试。
 
+### 只查看某个来源文件的拒收
+
+~~~sh
+batchlanding -w warehouse rejects b000001 --source batch-09.csv --offset 0 --limit 25
+~~~
+
+`--source` 使用票据或回执中的精确文件名，区分大小写；空格、方括号都按原样匹配，不作为通配符。先按文件筛选，再应用 `--offset` 与 `--limit`，因此偏移量只计算该文件的票据。没有匹配项时返回 `[]`；不传此参数时保留原有的整批 JSON 输出。即使结果为空，也会先复验交付。CLI 和 Python API 的默认上限为 100，可设置为 0 至 1000。
+
+Python 调用方式：
+
+~~~python
+from batchlanding.ledger import Ledger
+
+tickets = Ledger("warehouse").rejects(
+    "b000001", limit=25, offset=0, source="batch-09.csv"
+)
+~~~
+
 ## 如何验证，而不只相信计数
 
 从源码包运行 `python examples/verify_handoff.py`。脚本从真实 Parquet 读取全部接收行，检查 ID、单位总数 68162、空日期数 158 和逻辑内容 SHA-256，再生成一个坏批次和一个可重放批次。UI 实录使用的修正样例还修好了两个坏值，因此实录里重放是 **1200 / 0**；这个命令行样例只修复表头，仍是 **1198 / 2**。
 
+交付复验还会检查 Parquet 的字段顺序、名称和类型是否与批准的契约及 `__batch_source`、`__batch_row` 溯源字段一致。即使产物摘要与回执匹配、行数能够对账，缺少字段或类型不符也会以脱敏的 `invalid_parquet` 错误拒绝。
+
 [离线安装与构建](docs/installation.md) · [架构、产物及故障边界](docs/architecture.md) · [真实性能记录](docs/performance.md) · [需求来源与竞品边界](docs/context.md)。工作区未加密；获准接收的 Parquet、原始 CSV、文件名和表头均可能含敏感信息。请保存在受操作系统访问控制保护的本地目录，不要公开工作区。脱离本地账本的摘要不是数字签名。
 
 MIT 许可。本项目由 AI 协助开发；公开数据为原创合成样例，截图和视频来自真实运行的工作台。
+
+## 开发与测试
+
+使用 Python 3.11+，并在同一虚拟环境中安装项目及开发工具；集成测试会启动新的 Python 进程。离线安装前，准备与当前平台兼容的 `wheelhouse/`，包含运行时和构建锁文件中的 wheel、`requirements-dev.txt` 中的工具及其依赖。详见[安装指南](docs/installation.md)。
+
+~~~sh
+python -m venv .venv
+# POSIX: . .venv/bin/activate
+# PowerShell: .\.venv\Scripts\Activate.ps1
+python -m pip install --no-index --find-links wheelhouse --require-hashes -r requirements.lock -r requirements-build.lock
+python -m pip install --no-index --find-links wheelhouse -r requirements-dev.txt
+python -m pip install --no-index --no-deps --no-build-isolation -e .
+python -m ruff check .
+python -m pytest
+python -m unittest discover -s tests -v
+python examples/verify_handoff.py
+~~~
+
+Python 检查只使用本地合成数据与回环 HTTP，不依赖外部服务或浏览器，但需要真正的固定版本 DuckDB。CI 先构建并安装 wheel，再在 Ubuntu（Python 3.11/3.14）和 Windows（Python 3.12）运行 Ruff、pytest、原有 unittest 套件及独立交付验证；Ubuntu/Python 3.11 上原有的 Chromium 工作台检查继续保留。
