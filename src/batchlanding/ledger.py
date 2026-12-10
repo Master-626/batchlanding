@@ -401,13 +401,19 @@ class Ledger:
             raise LedgerError("not_delivered", "Only completed deliveries can be verified.")
         return self._verification(r, self.contract(r["contract_id"]), recorded=True)
 
-    def rejects(self, key, limit=100, offset=0):
+    def rejects(self, key, limit=100, offset=0, *, source=None):
+        """Page verified reject tickets, optionally matching one exact source name."""
         if (type(limit) is not int or type(offset) is not int or not 0 <= limit <= 1000
                 or not 0 <= offset <= 2**62):
             raise LedgerError("invalid_page", "Use a nonnegative offset and a limit of at most 1000.")
+        if source is not None and not isinstance(source, str):
+            raise LedgerError("invalid_source", "Use a source filename from the batch receipt.")
         self.verify(key)
         with (self.deliveries / key / "rejects.jsonl").open(encoding="utf-8") as stream:
-            return [json.loads(line) for line in itertools.islice(stream, offset, offset + limit)]
+            rows = (json.loads(line) for line in stream)
+            if source is not None:
+                rows = (row for row in rows if row["source"] == source)
+            return list(itertools.islice(rows, offset, offset + limit))
 
     def recover(self):
         """Resolve abandoned attempts after acquiring the same writer lock as run()."""

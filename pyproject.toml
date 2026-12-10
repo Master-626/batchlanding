@@ -26,3 +26,17 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 batchlanding = ["static/*"]
+
+[tool.ruff]
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
+# Preserve the existing compact statement style without a formatting rewrite.
+ignore = ["E701", "E702"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+# Install the package (editable locally, wheel in CI) so subprocess tests and
+# in-process imports exercise the same code and bundled static assets.

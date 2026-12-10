@@ -274,8 +274,15 @@ def _verify(dest):
     validate_storage_columns(contract)
     kinds = {c.name: (c.kind, c.nullable) for c in contract.columns}
     with _connect() as db:
+        parquet = _parquet_literal(dest / "data.parquet")
+        types = {"text": "VARCHAR", "integer": "BIGINT", "date_iso": "DATE"}
+        expected = [("__batch_source", "VARCHAR"), ("__batch_row", "BIGINT")]
+        expected.extend((c.name, types[c.kind]) for c in contract.columns)
+        actual = db.execute("SELECT * FROM read_parquet(?) LIMIT 0", [parquet]).description
+        if [(column[0], str(column[1])) for column in actual] != expected:
+            raise DeliveryError("Parquet columns do not match the approved contract.", "invalid_parquet")
         accepted = dict(db.execute("SELECT __batch_source, count(*) FROM read_parquet(?) GROUP BY 1",
-                                   [_parquet_literal(dest / "data.parquet")]).fetchall())
+                                   [parquet]).fetchall())
     rejected, last = {}, {}
     with (dest / "rejects.jsonl").open(encoding="utf-8") as stream:
         for line in stream:
