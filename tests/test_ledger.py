@@ -122,6 +122,38 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(cmp["by_source"]["orders.csv"]["change"], "removed")
         self.assertEqual(cmp["delta"]["input"], 1)
 
+    def test_reject_source_filter_is_exact_and_precedes_pagination(self):
+        (self.src / "orders.csv").write_text("id,qty\n01,PRIVATE_FIRST\n", encoding="utf-8")
+        source = "supplier [east].csv"
+        (self.src / source).write_text(
+            "id,qty\n02,PRIVATE_SECOND\n03,4\n04,PRIVATE_THIRD\n", encoding="utf-8")
+        (self.src / "z-last.csv").write_text("id,qty\n05,PRIVATE_LAST\n", encoding="utf-8")
+        review = self.l.inspect("april")
+        spec = review["suggestion"]
+        spec["columns"][1]["type"] = "integer"
+        contract = self.l.approve("april", spec, review["fingerprint"])
+        batch = self.l.run("april", contract["id"])
+        self.assertEqual(batch["status"], "delivered")
+        key = batch["id"]
+        tickets = self.l.rejects(key)
+        self.assertEqual([(r["source"], r["record"]) for r in tickets],
+                         [("orders.csv", 1), (source, 1), (source, 3), ("z-last.csv", 1)])
+        self.assertEqual(self.l.rejects(key, source=source), tickets[1:3])
+        self.assertEqual(self.l.rejects(key, 1, 1, source=source), tickets[2:3])
+        self.assertEqual(self.l.rejects(key, 1, 1), tickets[1:2])
+        self.assertEqual(self.l.rejects(key, limit=0, source=source), [])
+        self.assertEqual(self.l.rejects(key, offset=2, source=source), [])
+        for unmatched in ("missing.csv", source.upper(), "supplier *.csv", ""):
+            with self.subTest(source=unmatched):
+                self.assertEqual(self.l.rejects(key, source=unmatched), [])
+        self.assertNotIn("PRIVATE_", json.dumps(self.l.rejects(key, source=source)))
+
+    def test_reject_source_filter_rejects_nontext_api_arguments(self):
+        for source in (True, 1, [], {}):
+            with self.subTest(source=source), self.assertRaises(LedgerError) as ctx:
+                self.l.rejects("b000001", source=source)
+            self.assertEqual(ctx.exception.code, "invalid_source")
+
     def test_standard_demo_parquet_matches_independent_normalized_digest(self):
         drop = self.l.demo("warehouse")
         v = self.approve(drop)
@@ -173,6 +205,10 @@ class WorkspaceTests(unittest.TestCase):
         (out / "data.parquet").write_bytes(b"corrupt")
         self.assert_code("artifact_changed", self.l.verify, b["id"])
         self.assert_code("artifact_changed", self.l.rejects, b["id"])
+        for source in ("orders.csv", "missing.csv"):
+            with self.subTest(source=source), self.assertRaises(LedgerError) as ctx:
+                self.l.rejects(b["id"], limit=0, source=source)
+            self.assertEqual(ctx.exception.code, "artifact_changed")
 
     def test_no_raw_values_in_failure_or_history_and_rejects(self):
         v = self.approve()
