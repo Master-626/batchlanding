@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 VERSION = "0.1.0"
 EPOCH = "1735689600"  # build input: 2025-01-01 UTC (not the release date)
 TOP = {".gitattributes", ".gitignore", "LICENSE", "README.md", "README.zh-CN.md", "pyproject.toml",
-       "requirements.lock", "requirements-build.lock", "SECURITY.md", "CONTRIBUTING.md", "CHANGELOG.md"}
+       "requirements.lock", "requirements-build.lock", "requirements-dev.txt", "SECURITY.md", "CONTRIBUTING.md", "CHANGELOG.md"}
 DIRS = {"src", "tests", "examples", "scripts", "docs", ".github"}
 
 
